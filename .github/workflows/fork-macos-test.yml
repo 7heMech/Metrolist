@@ -11,10 +11,19 @@ permissions:
 
 jobs:
   macos:
-    name: macOS x64 DMG
-    # GitHub's hosted arm64 macOS pool had no capacity; the x64 app also runs on Apple Silicon through Rosetta.
-    runs-on: macos-15-intel
+    name: macOS ${{ matrix.arch }} DMG
+    runs-on: ${{ matrix.runner }}
+    # GitHub's hosted arm64 pool has had no capacity; the x64 build also runs on Apple Silicon through Rosetta.
+    continue-on-error: ${{ matrix.arch == 'arm64' }}
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: macos-15-intel
+          - arch: arm64
+            runner: macos-15
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -36,10 +45,12 @@ jobs:
 
       - name: Build macOS DMG
         # CI=false makes Gradle use Bytedeco's Maven FFmpeg natives instead of the upstream FFmpeg cache.
+        # The DMG background patch drives Finder and cannot detach its mount on GitHub-hosted runners.
         env:
           CI: 'false'
         run: |
           ./gradlew :desktopApp:packageReleaseDmg \
+            -x :desktopApp:patchPackageReleaseDmgAppearance \
             -Pmetrolist.debug=false \
             -Pmetrolist.verifyPackaging=false \
             --no-daemon \
@@ -48,7 +59,7 @@ jobs:
       - name: Upload macOS DMG
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: metrolist-macos-x64-test
+          name: metrolist-macos-${{ matrix.arch }}-test
           path: desktopApp/build/compose/binaries/main-release/dmg/*.dmg
           if-no-files-found: error
           retention-days: 7
